@@ -1,14 +1,61 @@
-- name: Extract source
-  run: |
-    mkdir -p src
-    ZIP_FILE=$(find . -maxdepth 2 -type f -name '*.zip' | head -n 1)
-    test -n "$ZIP_FILE"
-    unzip -q "$ZIP_FILE" -d src
-    find src -maxdepth 3 -type d
 
-- name: Build APKs
-  run: |
-    APP_DIR=$(find src -type f -name gradlew | grep "/${{ matrix.app }}/gradlew$" | head -n 1 | xargs -r dirname)
-    test -n "$APP_DIR"
-    cd "$APP_DIR"
-    bash gradlew assembleDebug --stacktrace
+name: Build SUBRIX APKs
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        app:
+          - subrix-control
+          - subrix-engine
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Extract source ZIP
+        run: |
+          mkdir -p src
+          ZIP_FILE=$(find . -maxdepth 3 -type f -name '*.zip' | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Source ZIP not found"
+            exit 1
+          fi
+          unzip -q "$ZIP_FILE" -d src
+          find src -maxdepth 3 -type d
+
+      - name: Build APK
+        run: |
+          APP_DIR=$(find src -type f -name gradlew | grep "/${{ matrix.app }}/gradlew$" | head -n 1 | xargs -r dirname)
+          if [ -z "$APP_DIR" ]; then
+            echo "App folder not found: ${{ matrix.app }}"
+            exit 1
+          fi
+          cd "$APP_DIR"
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-apk
+          path: src/${{ matrix.app }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
