@@ -1,29 +1,14 @@
-name: Build APKs
-on: [push, workflow_dispatch]
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-      - run: unzip -q '*.zip' -d src
-      - name: Build Control
-        run: cd src/subrix-control && bash gradlew assembleDebug
-      - name: Build Engine
-        if: always()
-        run: cd src/subrix-engine && bash gradlew assembleDebug
-      - name: Collect APKs
-        if: always()
-        run: |
-          mkdir -p out
-          cp src/subrix-control/app/build/outputs/apk/debug/*.apk out/control.apk || true
-          cp src/subrix-engine/app/build/outputs/apk/debug/*.apk out/engine.apk || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: subrix-apks
-          path: out/
+- name: Extract source
+  run: |
+    mkdir -p src
+    ZIP_FILE=$(find . -maxdepth 2 -type f -name '*.zip' | head -n 1)
+    test -n "$ZIP_FILE"
+    unzip -q "$ZIP_FILE" -d src
+    find src -maxdepth 3 -type d
+
+- name: Build APKs
+  run: |
+    APP_DIR=$(find src -type f -name gradlew | grep "/${{ matrix.app }}/gradlew$" | head -n 1 | xargs -r dirname)
+    test -n "$APP_DIR"
+    cd "$APP_DIR"
+    bash gradlew assembleDebug --stacktrace
